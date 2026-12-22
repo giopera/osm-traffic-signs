@@ -1032,16 +1032,6 @@
        inkscape:vp_z="910 : 131 : 1"
        inkscape:persp3d-origin="455 : 87.333333 : 1"
        id="perspective44885" />
-    <foreignObject
-       height="1"
-       y="0"
-       x="0"
-       requiredExtensions="http://ns.adobe.com/AdobeIllustrator/10.0/"
-       width="1"
-       id="foreignObject1878">
-      <i:pgfRef
-         xlink:href="#adobe_illustrator_pgf" />
-    </foreignObject>
     <inkscape:path-effect
        effect="spiro"
        is_visible="true"

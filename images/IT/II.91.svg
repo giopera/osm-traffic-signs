@@ -51,26 +51,6 @@
      inkscape:current-layer="svg2" />
   <defs
      id="defs5">
-    <foreignObject
-       requiredExtensions="http://ns.adobe.com/AdobeIllustrator/10.0/"
-       x="0"
-       y="0"
-       width="1"
-       height="1"
-       id="foreignObject1878">
-      <i:pgfRef
-         xlink:href="#adobe_illustrator_pgf" />
-    </foreignObject>
-    <foreignObject
-       id="foreignObject1884"
-       height="1"
-       width="1"
-       y="0"
-       x="0"
-       requiredExtensions="http://ns.adobe.com/AdobeIllustrator/10.0/">
-      <i:pgfRef
-         xlink:href="#adobe_illustrator_pgf" />
-    </foreignObject>
   </defs>
   <path
      d="M 170.70231,29.297691 C 209.76127,68.343582 209.76657,131.66171 170.71415,170.71414 C 131.66172,209.76657 68.343582,209.76127 29.297692,170.7023 C -9.7612781,131.65641 -9.7665681,68.338287 29.285852,29.285857 C 68.338282,-9.7665708 131.65642,-9.7612744 170.70231,29.297691 L 170.70231,29.297691 z "

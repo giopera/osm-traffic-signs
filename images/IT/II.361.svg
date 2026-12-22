@@ -110,36 +110,6 @@
        inkscape:vp_y="0 : 1000 : 0"
        inkscape:vp_x="0 : 131 : 1"
        sodipodi:type="inkscape:persp3d" />
-    <foreignObject
-       height="1"
-       width="1"
-       y="0"
-       x="0"
-       requiredExtensions="http://ns.adobe.com/AdobeIllustrator/10.0/"
-       id="foreignObject1878">
-      <i:pgfRef
-         xlink:href="#adobe_illustrator_pgf" />
-    </foreignObject>
-    <foreignObject
-       height="1"
-       width="1"
-       y="0"
-       x="0"
-       requiredExtensions="http://ns.adobe.com/AdobeIllustrator/10.0/"
-       id="foreignObject1894">
-      <i:pgfRef
-         xlink:href="#adobe_illustrator_pgf" />
-    </foreignObject>
-    <foreignObject
-       height="1"
-       width="1"
-       y="0"
-       x="0"
-       requiredExtensions="http://ns.adobe.com/AdobeIllustrator/10.0/"
-       id="foreignObject4632">
-      <i:pgfRef
-         xlink:href="#adobe_illustrator_pgf" />
-    </foreignObject>
     <inkscape:perspective
        id="perspective19466"
        inkscape:persp3d-origin="0.5 : 0.33333333 : 1"
