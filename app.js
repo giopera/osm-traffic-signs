@@ -25,16 +25,30 @@
   const KIND = Object.fromEntries(KINDS.map(([k, color, name, desc]) => [k, { color, name, desc }]));
   const ALL = KINDS.map(([k]) => k);
 
-  // Valori di traffic_sign in inglese, comuni al posto del codice italiano.
-  const HUMAN = { maxspeed: "II.50", stop: "II.37", give_way: "II.36" };
+  // Valori di traffic_sign senza codice, i più comuni in Italia: figura corrispondente.
+  // Si confrontano in minuscolo e senza "IT:".
+  const HUMAN = {
+    maxspeed: "II.50", stop: "II.37", give_way: "II.36", no_entry: "II.47", overtaking: "II.48", hazard: "II.35",
+    maxheight: "II.66", maxweight: "II.68", maxwidth: "II.65", minspeed: "II.85", city_limit: "II.273",
+    no_exit: "II.309", pedestrian_crossing: "II.303", motorroad: "II.314",
+    "nome strada": "II.291", "senso vietato": "II.47", "divieto di transito": "II.46", "strada senza uscita": "II.309",
+    "percorso pedonale": "II.88", "pista ciclabile": "II.90", "fine pista ciclabile": "II.91",
+    "percorso pedonale e ciclabile": "II.92b", "fine percorso pedonale e ciclabile": "II.93b",
+  };
+  // Se il codice non porta il valore tra parentesi, si legge da questo tag.
+  const VALUE_TAG = { "II.50": "maxspeed", "II.65": "maxwidth", "II.66": "maxheight", "II.68": "maxweight", "II.85": "minspeed", "II.273": "name", "II.291": "name" };
+  // Nomi dei valori che non hanno una figura.
+  const LABEL = { yes: "Segnale non specificato", it: "Segnale non specificato", variable_message: "Pannello a messaggio variabile", no_swimming: "Divieto di balneazione" };
+  const plain = (text) => text.replace(/^IT:/i, "").trim().toLowerCase();
 
   // "IT:II.50[50],MII.3;IT:II.48" -> [{ code, value }]. Dopo una virgola il paese è sottinteso.
   function parseSigns(tags) {
     const signs = [];
     for (const part of String(tags.traffic_sign).split(/[;,](?![^[]*\])/)) {
       const text = part.trim(), m = text.match(/^(?:IT:)?((?:II|MII|VTP)\.[^[\]]+?)\s*(?:\[(.*)\])?$/i);
-      if (m) signs.push({ code: m[1], value: m[2]?.trim() || null });
-      else if (HUMAN[text]) signs.push({ code: HUMAN[text], value: text === "maxspeed" && /^\d+$/.test(tags.maxspeed) ? tags.maxspeed : null });
+      let code = m ? m[1] : HUMAN[plain(text)];
+      if (code === "II.273" && tags.city_limit === "end") code = "II.274";
+      if (code) signs.push({ code, value: m?.[2]?.trim() || tags[VALUE_TAG[code]]?.trim() || null });
       else if (text) signs.push({ code: null, value: null, text });
     }
     return signs;
@@ -132,40 +146,47 @@
     "II.66": ["rect", 0.5, 0.5, 0.64, 0.46, "#fff", "#000", 0.32, " m"],
     "II.68": ["rect", 0.5, 0.5, 0.66, 0.48, "#fff", "#000", 0.32, " t"],
     "II.85": ["disc", 0.5, 0.5, 0.84, 0.84, "#003f8a", "#fff", 0.44, ""],
+    "II.273": ["rect", 0.5, 0.5, 0.92, 0.66, "#fff", "#000", 0.5, ""],
+    "II.291": ["rect", 0.5, 0.5, 0.92, 0.66, "#fff", "#000", 0.5, ""],
     "II.312": ["rect", 0.5, 0.5, 0.84, 0.5, "#003f8a", "#fff", 0.44, ""],
     "II.323a": ["disc", 0.5, 0.615, 0.34, 0.34, "#fff", "#000", 0.2, ""],
     "MII.1": ["rect", 0.5, 0.5, 0.92, 0.72, "#fff", "#000", 0.6, ""],
     "MII.3": ["rect", 0.5, 0.5, 0.92, 0.72, "#fff", "#000", 0.6, ""],
   };
+  // Una variante senza figura propria usa quella di base: MII.1a -> MII.1, II.4/b -> II.4.
+  const baseCode = (code) => code.replace(/\/?[a-z]$/i, "");
+  const NAMED = ["II.273", "II.291"]; // senza nome restano bianchi, gli altri mostrano "?"
   const figures = new Map(); // codice -> Promise<Image>
   function figure(code) {
     if (!figures.has(code)) {
       figures.set(code, new Promise((resolve) => {
         const img = new Image();
         img.onload = () => resolve(img);
-        img.onerror = () => resolve(code === "yes" ? null : figure("yes")); // figura mancante
+        img.onerror = () => resolve(code === "unknown" ? null : figure(baseCode(code) !== code ? baseCode(code) : "unknown"));
         img.src = `images/IT/${encodeURIComponent(code)}.svg`;
       }));
     }
     return figures.get(code);
   }
-  async function drawSigns(signs, width, ratio) {
+  async function drawSigns(signs, width, ratio, plate = 1) { // plate: quanto sono più larghe le targhe con un nome
     const parts = await Promise.all(signs.map(async (s) => {
-      const img = await figure(s.code || "yes");
-      return { ...s, img, h: img?.naturalWidth ? Math.min(width * 1.6, (width * img.naturalHeight) / img.naturalWidth) : width };
+      const img = await figure(s.code || "unknown");
+      const max = NAMED.includes(s.code) ? width * plate : width;
+      return { ...s, img, max, h: img?.naturalWidth ? Math.min(width * 1.6, (max * img.naturalHeight) / img.naturalWidth) : width };
     }));
-    const gap = 2, c = document.createElement("canvas");
-    c.width = Math.ceil(width * ratio);
+    const full = Math.max(...parts.map((p) => p.max)), gap = 2, c = document.createElement("canvas");
+    c.width = Math.ceil(full * ratio);
     c.height = Math.ceil((parts.reduce((sum, p) => sum + p.h + gap, 0) - gap) * ratio);
     const g = c.getContext("2d", { willReadFrequently: true });
     g.scale(ratio, ratio);
     let y = 0;
-    for (const { code, value, img, h } of parts) {
+    for (const { code, value, img, max, h } of parts) {
       if (img) {
-        const w = Math.min(width, (h * img.naturalWidth) / img.naturalHeight || width), x = (width - w) / 2;
+        const w = Math.min(max, (h * img.naturalWidth) / img.naturalHeight || max), x = (full - w) / 2;
         g.drawImage(img, x, y, w, h);
-        const spec = VALUE[code];
-        if (spec && value) {
+        const spec = VALUE[code] || (code && VALUE[baseCode(code)]);
+        if (spec) { // si copre sempre il numero di esempio, anche quando il valore non è noto
+          const text = value ?? (NAMED.includes(code) ? "" : "?");
           const [shape, cx, cy, pw, ph, back, front, size, unit] = spec;
           g.fillStyle = back;
           g.beginPath();
@@ -176,7 +197,7 @@
           g.font = `800 ${size * h}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
           g.textAlign = "center";
           g.textBaseline = "middle";
-          g.fillText(/^[\d.,]+$/.test(value) ? value.replace(".", ",") + unit : value, x + cx * w, y + cy * h + size * h * 0.05, pw * w * 0.94);
+          g.fillText(/^[\d.,]+$/.test(text) ? text.replace(".", ",") + unit : text, x + cx * w, y + cy * h + size * h * 0.05, pw * w * 0.94);
         }
       }
       y += h + gap;
@@ -189,7 +210,7 @@
     if (map.hasImage(key) || drawing.has(key)) return;
     drawing.add(key);
     try {
-      const c = await drawSigns(signs, WIDTH, RATIO);
+      const c = await drawSigns(signs, WIDTH, RATIO, 2.2);
       if (!map.hasImage(key)) map.addImage(key, c.getContext("2d").getImageData(0, 0, c.width, c.height), { pixelRatio: RATIO });
     } finally {
       drawing.delete(key);
@@ -253,7 +274,7 @@
   let names = {};
   fetch("data/IT-names.json").then((r) => r.json()).then((n) => (names = n)).catch((err) => console.warn("Nomi dei segnali non disponibili", err));
   const signName = (s) => {
-    const n = names[s.code];
+    const n = names[s.code] || (s.code && names[baseCode(s.code)]) || (s.text && LABEL[plain(s.text)]);
     return n ? n[0].toUpperCase() + n.slice(1) : s.code ? `Segnale ${s.code}` : "Segnale senza codice italiano";
   };
 
