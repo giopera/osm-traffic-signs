@@ -1,24 +1,33 @@
-<!DOCTYPE html>
-<html lang="en">
-
+<!doctype html>
+<html lang="it">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>OSM Italian Traffic Signs</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="style.css" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Segnali · I segnali stradali italiani su OpenStreetMap</title>
+  <meta name="description" content="I segnali stradali italiani presenti su OpenStreetMap, disegnati con la loro figura e la loro direzione.">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="ui.css">
+  <link rel="stylesheet" href="style.css">
 </head>
+<body data-site="signs">
+  <main id="map"></main>
 
-<body>
-  <div id="map" class="map"></div>
-  <div id="map-status" class="map-status" aria-live="polite">
-    <span id="last-updated">Dati OSM aggiornati: In attesa della prima richiesta</span>
-  </div>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate.js"></script>
-  <script src="libs/leaflet-hash.js"></script>
+  <!-- ui.js aggiunge testata, elenco dei siti, ricerca, stato dei dati e dettagli. -->
+  <aside id="panel" class="panel">
+    <div id="panel-body" class="panel-body">
+      <section id="legend" aria-label="Legenda e filtri"></section>
+      <div id="about">
+        <p>I segnali stradali italiani presenti su OpenStreetMap (tag <code>traffic_sign</code>), con la figura del regolamento e la direzione in cui sono rivolti.</p>
+        <p><a href="https://wiki.openstreetmap.org/wiki/IT:Road_signs_in_Italy">Come mappare i segnali</a> ·
+          <a href="https://github.com/giopera/osm-traffic-signs">Codice sorgente</a></p>
+        <p>Dati: © <a href="https://www.openstreetmap.org/copyright">contributori di OpenStreetMap</a> (ODbL). Figure dei segnali da <a href="https://commons.wikimedia.org/wiki/Category:SVG_road_signs_in_Italy">Wikimedia Commons</a>.</p>
+      </div>
+    </div>
+  </aside>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="ui.js"></script>
   <script src="config.js"></script>
-  <script src="script.js"></script>
+  <script src="app.js"></script>
 </body>
-
 </html>

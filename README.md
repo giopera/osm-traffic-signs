@@ -1,5 +1,5 @@
 # osm-traffic-signs
-This project aims to implement the rendering of traffic signs on a leaflet map for visualization, in the data folder there are the JSON definitions for all the various association of tags to SVG which is subdivided in fiels by the country of origin, as the first signs we will try Italian ones to make it good.
+This project aims to implement the rendering of traffic signs on a map (MapLibre GL) for visualization, in the data folder there are the JSON definitions for all the various association of tags to SVG which is subdivided in fiels by the country of origin, as the first signs we will try Italian ones to make it good.
 The italian guidelines can be found at https://wiki.openstreetmap.org/wiki/IT:Road_signs_in_Italy.
 The tags are reppresented in the following way: traffic_sign=IT:'ID Figura'[valore] and the valore part should be changed in the SVGs dynamically,you can find the SVGs on wikimedia.
 
@@ -63,6 +63,15 @@ api-signs.giope.re {
 To update: `git pull && docker compose pull && docker compose up -d`.
 
 ## Development
+
+The site is a static page in Italian with no build step. It loads the sign names from
+`data/IT-names.json`, a small extract of `data/IT.json`: run `python3 tools/build_names.py` after
+changing that file. The figures are the SVGs in `images/IT/`.
+
+`ui.css` and `ui.js` (header, site menu, place search, status, details panel, tag tables, editor
+links) are the same files in all five map sites: charging, fuel, parking, signs and lights. The
+`data-site` attribute of `<body>` selects the site. After a change, copy both files to the other
+repositories.
 
 The site reads the API at `apiUrl` in `config.js`; `?api=` overrides it. The API must allow the
 site's origin (`CORS_ORIGINS`).
