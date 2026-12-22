@@ -220,7 +220,7 @@
 
   // ---------------------------------------------------------------- livelli
   map.on("style.load", () => { // anche dopo il passaggio alla mappa di base di riserva
-    if (map.getSource("signs")) return;
+    if (map.getSource("signs")) return render(); // le figure possono mancare nel nuovo stile
     map.addSource("signs", { type: "geojson", data: empty });
     map.addLayer({ id: "dots", type: "circle", source: "signs", maxzoom: FIGURE_ZOOM,
       paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 12, 3.5, 14.5, 7], "circle-color": ["get", "color"],

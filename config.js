@@ -6,6 +6,7 @@ window.SIGNS_CONFIG = {
   // dal browser): su cloud.maptiler.com va limitata ai domini dei siti.
   maptilerKey: "WaijOQrVc5WJRYoGXHQb",
   maptilerMap: "openstreetmap",
+  maptilerMapDark: "openstreetmap-dark", // tema scuro
   // Se MapTiler rifiuta la richiesta: tile vettoriali ufficiali di OpenStreetMap
   // (Shortbread, stile CC0 "colorful"; stile, sprite e font copiati in basemap/).
   fallbackStyleUrl: "basemap/colorful.json",
