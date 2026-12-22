@@ -24,14 +24,15 @@ const definitionsPath = 'data/IT.json';
 const lastUpdatedEl = document.getElementById('last-updated');
 let signDefinitions = {};
 const trafficLayer = L.layerGroup().addTo(map);
-const overpassEndpoint = 'https://maps.mail.ru/osm/tools/overpass/api/interpreter';
+// Override with ?api=http://localhost:8084 for local testing.
+const apiUrl = (new URLSearchParams(location.search).get('api') || window.SIGNS_CONFIG.apiUrl).replace(/\/+$/, '');
 const hash = new L.Hash(map);
 
-let isFetchingOverpass = false;
-let pendingOverpassBounds = null;
+let isFetchingSigns = false;
+let pendingBounds = null;
 // Element store and cache: keep latest elements by OSM id and cache positive bbox results.
 const elementStore = new Map(); // key: `${type}-${id}` => element
-const overpassCache = []; // entries: { bounds: L.LatLngBounds, keys: Set<string> }
+const signsCache = []; // entries: { bounds: L.LatLngBounds, keys: Set<string> }
 
 
 // Sync map bearing to CSS custom property
@@ -212,11 +213,8 @@ async function createMarkerIcon(parsedSigns, rotationAngle = 0) {
 
 
 function getElementLatLng(element) {
-  if (element.type === 'node' && element.lat != null && element.lon != null) {
+  if (element.lat != null && element.lon != null) {
     return [element.lat, element.lon];
-  }
-  if (element.center && element.center.lat != null && element.center.lon != null) {
-    return [element.center.lat, element.center.lon];
   }
   return null;
 }
@@ -247,30 +245,29 @@ function updateLastUpdatedDisplay(timestampValue) {
   lastUpdatedEl.textContent = `Dati OSM aggiornati: ${value}`;
 }
 
-function fetchOverpassSigns(bounds) {
-  // TODO: Caching
-  const bbox = [bounds.getSouth(), bounds.getWest(), bounds.getNorth(), bounds.getEast()].join(',');
-  const query = `
-[out:json][timeout:25];
-(
-  nwr["traffic_sign"](${bbox});
-);
-out center;
-`;
-
-  return fetch(overpassEndpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
-      'Accept': 'application/json',
-    },
-    body: new URLSearchParams({ data: query }),
-  }).then((response) => {
-    if (!response.ok) {
-      throw new Error('Overpass query failed');
-    }
-    return response.json();
-  });
+// Signs in the bounds from the API (backend/), as { timestamp, elements }.
+async function fetchSigns(bounds) {
+  const bbox = [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()]
+    .map((v) => v.toFixed(6))
+    .join(',');
+  const response = await fetch(`${apiUrl}/v1/signs?bbox=${bbox}`);
+  if (!response.ok) {
+    throw new Error(`API request failed: HTTP ${response.status}`);
+  }
+  const data = await response.json();
+  if (data.truncated) {
+    console.warn('Too many signs in this area: not all of them are shown');
+  }
+  return {
+    timestamp: data.osm_timestamp,
+    elements: data.features.map((feature) => ({
+      type: feature.properties.osm_type,
+      id: feature.properties.osm_id,
+      lon: feature.geometry.coordinates[0],
+      lat: feature.geometry.coordinates[1],
+      tags: feature.properties.tags,
+    })),
+  };
 }
 
 async function renderTrafficSigns(elements) {
@@ -333,8 +330,8 @@ function updateTrafficSigns(boundsParam) {
 
   // Check cache first: if we have a cached bbox that fully contains
   // the requested bounds, use cached elements (filtered to the
-  // requested bounds) and skip Overpass.
-  const cacheEntry = overpassCache.find((entry) => entry.bounds.contains(reqBounds));
+  // requested bounds) and skip the API.
+  const cacheEntry = signsCache.find((entry) => entry.bounds.contains(reqBounds));
   if (cacheEntry) {
     const cachedElements = [];
     cacheEntry.keys.forEach((key) => {
@@ -350,21 +347,16 @@ function updateTrafficSigns(boundsParam) {
     return;
   }
 
-  if (isFetchingOverpass) {
-    pendingOverpassBounds = L.latLngBounds(reqBounds);
+  if (isFetchingSigns) {
+    pendingBounds = L.latLngBounds(reqBounds);
     return;
   }
 
-  isFetchingOverpass = true;
-  fetchOverpassSigns(reqBounds)
+  isFetchingSigns = true;
+  fetchSigns(reqBounds)
     .then(async (data) => {
-      const timestamp = data?.osm3s?.timestamp_osm_base;
-      if (timestamp) {
-        updateLastUpdatedDisplay(timestamp);
-      }
-
-      if (!Array.isArray(data.elements)) {
-        return;
+      if (data.timestamp) {
+        updateLastUpdatedDisplay(data.timestamp);
       }
 
       const elements = data.elements;
@@ -379,19 +371,19 @@ function updateTrafficSigns(boundsParam) {
 
         // Save cache entry for these bounds
         const cacheBounds = L.latLngBounds(reqBounds);
-        overpassCache.push({ bounds: cacheBounds, keys: new Set(keys) });
+        signsCache.push({ bounds: cacheBounds, keys: new Set(keys) });
       }
 
       await renderTrafficSigns(elements);
     })
     .catch((error) => {
-      console.warn('Unable to load traffic sign markers from Overpass:', error);
+      console.warn('Unable to load traffic sign markers from the API:', error);
     })
     .finally(() => {
-      isFetchingOverpass = false;
-      if (pendingOverpassBounds) {
-        const nextBounds = pendingOverpassBounds;
-        pendingOverpassBounds = null;
+      isFetchingSigns = false;
+      if (pendingBounds) {
+        const nextBounds = pendingBounds;
+        pendingBounds = null;
         // Trigger the next fetch for the most recent bounds.
         updateTrafficSigns(nextBounds);
       }

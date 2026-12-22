@@ -1,0 +1,39 @@
+# API of the road signs map (signs.giope.re).
+#
+# OpenStreetMap data and the database live in the OSM updater stack
+# (github.com/giopera/osm-updater): start that one first. This service joins
+# its Docker network "osm", registers the road signs feed with the updater and
+# reads it from the updater's PostGIS.
+#
+# Start with:  docker compose up -d
+# The API listens on 127.0.0.1:${API_PORT:-8084}; point your reverse proxy
+# (api-signs.giope.re) at it.
+name: osm-traffic-signs
+
+services:
+  api:
+    image: ${IMAGE:-ghcr.io/giopera/osm-traffic-signs:latest}
+    build: ./backend
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Login made with: docker compose exec updater osm-updater add-client signs  (in the osm-updater stack)
+      DATABASE_URL: ${SIGNS_DATABASE_URL:?set SIGNS_DATABASE_URL in .env}
+      UPDATER_URL: ${UPDATER_URL:-http://osm-updater:8000}
+    ports:
+      - "127.0.0.1:${API_PORT:-8084}:8000"
+    networks: [osm]
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/signs", "healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+networks:
+  osm:
+    external: true

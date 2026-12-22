@@ -1,0 +1,43 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Italian road signs API",
+    "version": "0.1.0",
+    "description": "Objects with a traffic_sign tag in Italy, from OpenStreetMap (© OpenStreetMap contributors, ODbL), updated within minutes."
+  },
+  "paths": {
+    "/v1/signs": {
+      "get": {
+        "summary": "Road signs in a bounding box, as GeoJSON points",
+        "parameters": [
+          {
+            "name": "bbox",
+            "in": "query",
+            "required": true,
+            "description": "minLon,minLat,maxLon,maxLat",
+            "schema": { "type": "string" },
+            "example": "11.70,45.75,11.76,45.79"
+          }
+        ],
+        "responses": {
+          "200": { "description": "FeatureCollection with osm_timestamp (how recent the OSM data is) and truncated (true when the area holds more signs than API_MAX_FEATURES). Properties: osm_type, osm_id, version, tags. Ways and relations are at the centre of their bounding box." },
+          "304": { "description": "Not changed since the ETag in If-None-Match" },
+          "400": { "description": "Missing or invalid bbox" },
+          "503": { "description": "Database unreachable, or OSM data still being imported" }
+        }
+      }
+    },
+    "/v1/status": {
+      "get": {
+        "summary": "State of the OSM feed",
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/healthz": {
+      "get": {
+        "summary": "200 when the database answers",
+        "responses": { "200": { "description": "OK" }, "503": { "description": "Database unreachable" } }
+      }
+    }
+  }
+}
