@@ -46,6 +46,19 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: '.'
+      # The Pages API sometimes cannot see a just-uploaded artifact yet
+      # ("No artifacts named github-pages"): wait and retry, twice.
       - name: Deploy to GitHub Pages
         id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+      - if: steps.deployment.outcome == 'failure'
+        run: sleep 45
+      - id: retry1
+        if: steps.deployment.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+      - if: steps.deployment.outcome == 'failure' && steps.retry1.outcome == 'failure'
+        run: sleep 90
+      - if: steps.deployment.outcome == 'failure' && steps.retry1.outcome == 'failure'
         uses: actions/deploy-pages@v5
