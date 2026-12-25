@@ -263,7 +263,8 @@
       return { type: "Feature", geometry: { type: "Point", coordinates: s.at },
         properties: { id: s.id, color: KIND[s.kinds.find((k) => enabled.has(k))].color, rot: s.rot, ...(ready ? { icon } : {}) } };
     }) });
-    const st = tiles.state();
+    // state() elenca tutte le tile della vista: da lontano sono milioni e bloccano la pagina.
+    const st = near ? tiles.state() : null;
     if (!near) UI.notice("Avvicinati a una zona per vedere i segnali", "Ingrandisci", () => map.easeTo({ zoom: 13 }));
     else if (st.failed) UI.notice(UI.errorText(st.failed), "Riprova", update);
     else if (st.truncated) UI.notice("Troppi segnali in questa zona: ne vedi solo una parte");
