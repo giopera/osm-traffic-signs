@@ -77,6 +77,9 @@ func TestAPI(t *testing.T) {
 	if w := get(area); w.Code != http.StatusServiceUnavailable || w.Header().Get("ETag") != "" {
 		t.Errorf("during the import: HTTP %d, ETag %q", w.Code, w.Header().Get("ETag"))
 	}
+	if w := get("/v1/overview"); w.Code != http.StatusServiceUnavailable || w.Header().Get("ETag") != "" {
+		t.Errorf("overview during the import: HTTP %d, ETag %q", w.Code, w.Header().Get("ETag"))
+	}
 	exec("UPDATE osmu.subscription SET status = 'ready'")
 
 	w := get(area, "Origin", "https://signs.giope.re")
@@ -123,6 +126,27 @@ func TestAPI(t *testing.T) {
 	if w := get(area, "Origin", "https://example.com"); w.Header().Get("Access-Control-Allow-Origin") != "" {
 		t.Error("CORS open to another origin")
 	}
+
+	// The value in brackets is left out; the way counts at its centre.
+	exec(`INSERT INTO osm_feeds.test_signs VALUES
+		('n', 3, 1, '{"traffic_sign": "IT:II.50[50]"}', ST_SetSRID(ST_MakePoint(11.77, 45.77), 4326)),
+		('n', 4, 1, '{"traffic_sign": "stop"}', ST_SetSRID(ST_MakePoint(11.76, 45.76), 4326));
+		UPDATE osmu.subscription SET data_version = 3`)
+	const cells = `{"total":5,"values":["IT:II.50","stop","IT:II.2","IT:II.1"],` +
+		`"cells":[[11.76,45.76,[0,2,1,1]],[11.84,45.8,[2,1]],[12.5,41.9,[3,1]]]}`
+	w = get("/v1/overview")
+	if w.Code != 200 || w.Body.String() != cells {
+		t.Errorf("overview: HTTP %d %s", w.Code, w.Body)
+	}
+	etag = w.Header().Get("ETag")
+	if w := get("/v1/overview", "If-None-Match", etag); w.Code != http.StatusNotModified {
+		t.Errorf("same overview: HTTP %d", w.Code)
+	}
+	exec("DELETE FROM osm_feeds.test_signs WHERE osm_id = 4; UPDATE osmu.subscription SET data_version = 4")
+	if w := get("/v1/overview", "If-None-Match", etag); !strings.Contains(w.Body.String(), `"total":4`) {
+		t.Errorf("new data: HTTP %d %s", w.Code, w.Body)
+	}
+
 	if w := get("/v1/status"); !strings.Contains(w.Body.String(), `"ok":true`) {
 		t.Errorf("status: %s", w.Body)
 	}

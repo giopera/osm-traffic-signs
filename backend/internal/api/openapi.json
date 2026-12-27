@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Italian road signs API",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "description": "Objects with a traffic_sign tag in Italy, from OpenStreetMap (© OpenStreetMap contributors, ODbL), updated within minutes."
   },
   "paths": {
@@ -23,6 +23,17 @@
           "200": { "description": "FeatureCollection with osm_timestamp (how recent the OSM data is) and truncated (true when the area holds more signs than API_MAX_FEATURES). Properties: osm_type, osm_id, version, tags. Ways and relations are at the centre of their bounding box." },
           "304": { "description": "Not changed since the ETag in If-None-Match" },
           "400": { "description": "Missing or invalid bbox" },
+          "503": { "description": "Database unreachable, or OSM data still being imported" }
+        }
+      }
+    },
+    "/v1/overview": {
+      "get": {
+        "summary": "Where the signs are, for maps of the whole country",
+        "description": "Signs counted in cells of 0.05 degrees: [lon, lat, [value index, count, ...]]. The point is the average position of the signs in the cell, the index is the place of the traffic_sign value in values. What is in brackets is left out of the values: IT:II.50[30] is counted as IT:II.50.",
+        "responses": {
+          "200": { "description": "OK", "content": { "application/json": { "example": { "total": 5, "values": ["IT:II.50", "stop"], "cells": [[11.7291, 45.7412, [0, 3, 1, 1]], [12.4964, 41.9028, [1, 1]]] } } } },
+          "304": { "description": "Not changed since the ETag in If-None-Match" },
           "503": { "description": "Database unreachable, or OSM data still being imported" }
         }
       }
