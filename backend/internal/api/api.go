@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -27,7 +28,7 @@ import (
 )
 
 // Version of the API, reported by / and /v1/status.
-const Version = "0.1.0"
+const Version = "0.2.0"
 
 //go:embed openapi.json
 var openapiJSON []byte
@@ -39,6 +40,10 @@ type Server struct {
 	registrar *feed.Registrar
 	origins   map[string]bool
 	anyOrigin bool
+
+	overviewMu      sync.Mutex
+	overviewBody    *overview // for overviewVersion; nil until first asked
+	overviewVersion int64
 }
 
 // New builds the handler.
@@ -54,6 +59,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool, registrar *feed.Registrar) http
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.root)
 	mux.HandleFunc("GET /v1/signs", s.signs)
+	mux.HandleFunc("GET /v1/overview", s.overview)
 	mux.HandleFunc("GET /v1/status", s.status)
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET /docs", docs)
@@ -169,7 +175,7 @@ func parseBBox(s string) ([4]float64, error) {
 
 func (s *Server) root(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, r, 200, map[string]any{"name": "Italian road signs API", "version": Version, "docs": "/docs",
-		"endpoints": []string{"/v1/signs", "/v1/status"}})
+		"endpoints": []string{"/v1/signs", "/v1/overview", "/v1/status"}})
 }
 
 type geometry struct {
@@ -254,6 +260,108 @@ func (s *Server) signs(w http.ResponseWriter, r *http.Request) {
 	w.Header().Del("ETag")
 	w.Header().Del("Cache-Control")
 	fail(w, r, err)
+}
+
+// overviewCell is the side in degrees (about 5 km) of the cells of /v1/overview.
+const overviewCell = 0.05
+
+// overview counts the signs of the whole country by cell and by traffic_sign value.
+type overview struct {
+	Total  int      `json:"total"`
+	Values []string `json:"values"`
+	Cells  []cell   `json:"cells"`
+}
+
+// cell is [lon, lat, [value index, count, value index, count, ...]]; the point
+// is the average position of its signs.
+type cell struct {
+	lon, lat float64 // sums while the cell is being built
+	n        int
+	counts   []int
+}
+
+func (c cell) MarshalJSON() ([]byte, error) {
+	round := func(sum float64) float64 { return math.Round(sum/float64(c.n)*1e4) / 1e4 }
+	return json.Marshal([]any{round(c.lon), round(c.lat), c.counts})
+}
+
+// loadOverview counts the signs. What is in brackets (the number on the sign, a
+// name) is left out, so that equal signs share a value. The categories are up to
+// the site, which already knows them for the single signs.
+func (s *Server) loadOverview(ctx context.Context) (*overview, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT floor(ST_X(c) / $1)::int AS x, floor(ST_Y(c) / $1)::int AS y,
+		       btrim(regexp_replace(tags->>'traffic_sign', '\[[^]]*\]', '', 'g')) AS value,
+		       count(*)::int, sum(ST_X(c)), sum(ST_Y(c))
+		FROM (SELECT tags, ST_Centroid(ST_Envelope(geom)) AS c
+		      FROM `+pgx.Identifier{"osm_feeds", s.cfg.OSMFeedName}.Sanitize()+`) f
+		WHERE NOT ST_IsEmpty(c)
+		GROUP BY 1, 2, 3 ORDER BY 1, 2, 4 DESC, 3`, overviewCell)
+	if err != nil {
+		return nil, err
+	}
+	o := &overview{Values: []string{}, Cells: []cell{}}
+	index := map[string]int{}
+	var x, y, n, lastX, lastY int
+	var value string
+	var lon, lat float64
+	_, err = pgx.ForEachRow(rows, []any{&x, &y, &value, &n, &lon, &lat}, func() error {
+		i, ok := index[value]
+		if !ok {
+			i = len(o.Values)
+			index[value] = i
+			o.Values = append(o.Values, value)
+		}
+		if len(o.Cells) == 0 || x != lastX || y != lastY {
+			o.Cells = append(o.Cells, cell{})
+			lastX, lastY = x, y
+		}
+		c := &o.Cells[len(o.Cells)-1]
+		c.lon, c.lat, c.n = c.lon+lon, c.lat+lat, c.n+n
+		c.counts = append(c.counts, i, n)
+		o.Total += n
+		return nil
+	})
+	return o, err
+}
+
+func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	st, err := feed.Load(ctx, s.pool, s.cfg.OSMFeedName)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	if st.Status != "ready" {
+		unavailable(w, r, "the OSM data is still being imported")
+		return
+	}
+	etag := fmt.Sprintf(`W/"overview-%s-%d"`, Version, st.DataVersion)
+	setCache := func() {
+		w.Header().Set("ETag", etag)
+		w.Header().Set("Cache-Control", "public, max-age=300")
+	}
+	if r.Header.Get("If-None-Match") == etag {
+		setCache()
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	// Counted once per change of the data, whoever asks.
+	s.overviewMu.Lock()
+	o := s.overviewBody
+	if o == nil || s.overviewVersion != st.DataVersion {
+		if o, err = s.loadOverview(ctx); err == nil {
+			s.overviewBody, s.overviewVersion = o, st.DataVersion
+		}
+	}
+	s.overviewMu.Unlock()
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	setCache()
+	writeJSON(w, r, 200, o)
 }
 
 func orNil(s string) any {

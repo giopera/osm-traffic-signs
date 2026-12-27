@@ -29,6 +29,7 @@ Read-only, JSON with ETag caching and gzip. `GET /docs` has the OpenAPI page.
 | Endpoint | Description |
 | --- | --- |
 | `GET /v1/signs?bbox=minLon,minLat,maxLon,maxLat` | Every OSM object with a `traffic_sign` tag in the area, as GeoJSON points with all its tags. `osm_timestamp` says how recent the data is; `truncated` is true above `API_MAX_FEATURES` (5000) signs. Ways and relations are placed at the centre of their bounding box. |
+| `GET /v1/overview` | How many signs there are in each cell of 0.05° (about 5 km) of the whole country, by `traffic_sign` value, for the map seen from afar. Counted once per change of the data and kept in memory. |
 | `GET /v1/status` | State of the OSM feed and of its registration with the updater. |
 | `GET /healthz` | 200 when the database answers. |
 
@@ -69,7 +70,7 @@ The site is a static page in Italian with no build step. It loads the sign names
 changing that file. The figures are the SVGs in `images/IT/`.
 
 `ui.css` and `ui.js` (header, site menu, place search, status, details panel, tag tables, editor
-links) are the same files in all five map sites: charging, fuel, parking, signs and lights. The
+links) are the same files in all the map sites of giope.re. The
 `data-site` attribute of `<body>` selects the site. After a change, copy both files to the other
 repositories.
 
