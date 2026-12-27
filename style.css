@@ -5,5 +5,7 @@
 .sign-list canvas { max-width: 64px; max-height: 72px; }
 .sign-list b { display: block; line-height: 1.3; }
 .sign-list .no-figure { width: 16px; height: 16px; border-radius: 50%; background: #64748b; }
-/* I nomi dei segnali hanno le maiuscole come le altre etichette. */
-.popup h3, .sign-list b { text-transform: capitalize; }
+.row-sign { width: 26px; height: 26px; flex: none; object-fit: contain; }
+.sign-note { margin: 8px 0 0; line-height: 1.4; }
+/* Il rosso del sito su un pulsante sembra "elimina": qui il pulsante principale è blu. */
+.popup .ed.primary { background: #1d5fd1; border-color: #1d5fd1; color: #fff; }

@@ -5,10 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Segnali · I segnali stradali italiani su OpenStreetMap</title>
   <meta name="description" content="I segnali stradali italiani presenti su OpenStreetMap, disegnati con la loro figura e la loro direzione.">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="it_IT">
+  <meta property="og:site_name" content="giope.re">
+  <meta property="og:url" content="https://signs.giope.re/">
+  <meta property="og:title" content="Segnali · I segnali stradali italiani su OpenStreetMap">
+  <meta property="og:description" content="I segnali stradali italiani presenti su OpenStreetMap, disegnati con la loro figura e la loro direzione.">
+  <meta property="og:image" content="https://signs.giope.re/og.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Mappa dell'Italia con il numero di segnali stradali per zona e per categoria">
+  <meta name="twitter:card" content="summary_large_image">
   <script>/* Tema scelto su un sito di giope.re, altrimenti quello del sistema (vedi ui.js). */
     document.documentElement.dataset.theme = (document.cookie.match(/(?:^|; )giope_theme=(light|dark)/) || [])[1]
       || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");</script>
-  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <link rel="preconnect" href="https://api.maptiler.com" crossorigin>
+  <link rel="stylesheet" href="vendor/maplibre-gl.css">
   <link rel="stylesheet" href="ui.css">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -28,7 +40,7 @@
     </div>
   </aside>
 
-  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="vendor/maplibre-gl.js"></script>
   <script src="ui.js"></script>
   <script src="config.js"></script>
   <script src="app.js"></script>

@@ -72,7 +72,7 @@ changing that file. The figures are the SVGs in `images/IT/`.
 `ui.css` and `ui.js` (header, site menu, place search, status, details panel, tag tables, editor
 links) are the same files in all the map sites of giope.re. The
 `data-site` attribute of `<body>` selects the site. After a change, copy both files to the other
-repositories.
+repositories. MapLibre GL JS 4.7.1 is in `vendor/`, so the page needs no CDN.
 
 The site reads the API at `apiUrl` in `config.js`; `?api=` overrides it. The API must allow the
 site's origin (`CORS_ORIGINS`).

@@ -7,7 +7,6 @@
   const cfg = window.SIGNS_CONFIG;
   const params = new URLSearchParams(location.search);
   const API = (params.get("api") || cfg.apiUrl).replace(/\/+$/, "");
-  const NUM = new Intl.NumberFormat("it-IT", { useGrouping: "always" });
   const DATE_FMT = new Intl.DateTimeFormat("it-IT", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Rome" });
   function readJSON(key) { try { return JSON.parse(localStorage.getItem(key)); } catch (err) { return null; } }
 
@@ -82,7 +81,7 @@
     legendEl.append(b);
     return b;
   }
-  legendEl.innerHTML = '<div class="lg-title">Segnali <span class="lg-scope"></span></div>';
+  legendEl.innerHTML = '<h2 class="lg-title">Segnali <span class="lg-scope"></span></h2>';
   const scopeEl = legendEl.querySelector(".lg-scope");
   for (const [k, color, name, desc] of KINDS) {
     items[k] = legendItem(`<span class="swatch" style="background:${color}"></span><span class="name">${name}</span><span class="lg-n"></span><span class="tip">${desc}</span>`,
@@ -100,7 +99,7 @@
     });
     render();
   }
-  const title = document.createElement("div");
+  const title = document.createElement("h2");
   title.className = "lg-title";
   title.textContent = "Figure";
   legendEl.append(title);
@@ -250,7 +249,6 @@
     map.on("click", layer, (e) => openSign(e.features[0].properties.id));
   }
   map.on("moveend", update);
-  map.on("load", update);
 
   function update() {
     if (map.getZoom() >= DATA_ZOOM) return tiles.update();
@@ -261,7 +259,6 @@
   let near = new Map(); // segnali scaricati nella vista, anche quelli nascosti dai filtri
   let linked = UI.linkedId; // segnale indicato nell'indirizzo, da aprire appena arriva
   function render() {
-    if (!map.getSource("signs")) return;
     const far = map.getZoom() < DATA_ZOOM;
     near = new Map(far ? [] : tiles.features().map((s) => [s.id, s]));
     let counts = overview?.counts;
@@ -271,9 +268,23 @@
       for (const s of near.values()) if (b.contains(s.at)) for (const k of s.kinds) counts[k] = (counts[k] || 0) + 1;
     }
     scopeEl.textContent = !far ? "nella vista" : overview ? "in Italia" : "";
-    for (const k of ALL) items[k].querySelector(".lg-n").textContent = counts ? NUM.format(counts[k] || 0) : "";
+    for (const k of ALL) items[k].querySelector(".lg-n").textContent = counts ? UI.num(counts[k] || 0) : "";
     renderClusters(far && overview ? clustersAt(Math.floor(map.getZoom())) : []);
 
+    const source = map.getSource("signs"); // manca finché la mappa di base non è pronta: gli anelli non la aspettano
+    if (source) source.setData({ type: "FeatureCollection", features: signFeatures() });
+
+    // state() elenca tutte le tile della vista: da lontano sono milioni e bloccano la pagina.
+    const st = far ? null : tiles.state();
+    const failed = far ? overviewError : st.failed;
+    if (failed) UI.dataError(failed, update);
+    else UI.notice(st?.truncated ? "Troppi segnali in questa zona: ne vedi solo una parte" : "");
+    if (far ? overview : source && near.size) UI.drawn();
+    UI.refreshObjects();
+    if (linked && near.has(linked)) openSign(linked);
+  }
+
+  function signFeatures() {
     const figuresOn = map.getZoom() >= FIGURE_ZOOM, features = [];
     for (const s of near.values()) {
       const kind = s.kinds.find((k) => enabled.has(k));
@@ -284,16 +295,7 @@
       features.push({ type: "Feature", geometry: { type: "Point", coordinates: s.at },
         properties: { id: s.id, color: KIND[kind].color, rot: s.rot, plain: !signs.length, ...(ready ? { icon } : {}) } });
     }
-    map.getSource("signs").setData({ type: "FeatureCollection", features });
-
-    // state() elenca tutte le tile della vista: da lontano sono milioni e bloccano la pagina.
-    const st = far ? null : tiles.state();
-    if (far && overviewError?.status === 404) UI.notice("Avvicinati a una zona per vedere i segnali", "Ingrandisci", () => map.easeTo({ center: nearestCity(), zoom: 13 }));
-    else if (far && overviewError) UI.notice(UI.errorText(overviewError), "Riprova", update);
-    else if (st?.failed) UI.notice(UI.errorText(st.failed), "Riprova", update);
-    else if (st?.truncated) UI.notice("Troppi segnali in questa zona: ne vedi solo una parte");
-    else UI.notice("");
-    if (linked && near.has(linked)) openSign(linked);
+    return features;
   }
 
   // ---------------------------------------------------------------- aggregati
@@ -323,14 +325,6 @@
     overviewLoading = false;
     render();
   }
-  // Se l'API non ha ancora gli aggregati (404), "Ingrandisci" porta alla città più vicina.
-  const CITIES = [[7.68, 45.07], [9.19, 45.46], [8.93, 44.41], [11.12, 46.07], [10.99, 45.44], [12.33, 45.44], [13.77, 45.65], [11.34, 44.49], [11.25, 43.77],
-    [12.39, 43.11], [13.51, 43.61], [12.49, 41.9], [14.21, 42.46], [14.25, 40.85], [16.87, 41.12], [18.17, 40.35], [16.25, 39.3], [15.65, 38.11], [13.36, 38.12], [15.09, 37.5], [8.56, 40.73], [9.11, 39.22]];
-  function nearestCity() {
-    const c = map.getCenter();
-    return CITIES.reduce((best, p) => (c.distanceTo(new maplibregl.LngLat(...p)) < c.distanceTo(new maplibregl.LngLat(...best)) ? p : best));
-  }
-
   const SPACING = 110; // distanza minima in px tra due anelli
   const radius = (total) => Math.round(21 + 7 * Math.log10(total + 1));
   // Ogni anello sta sulla sua cella più fitta, di solito una città: ingrandendo si
@@ -398,20 +392,21 @@
     const el = document.createElement("button");
     el.type = "button";
     el.className = "pie";
-    el.setAttribute("aria-label", `${NUM.format(c.total)} ${c.total === 1 ? "segnale" : "segnali"}: ${rows.slice(0, 3).map(([k, n]) => `${KIND[k].name} ${NUM.format(n)}`).join(", ")}. Ingrandisci`);
+    el.setAttribute("aria-label", `${UI.num(c.total)} ${c.total === 1 ? "segnale" : "segnali"}: ${rows.slice(0, 3).map(([k, n]) => `${KIND[k].name} ${UI.num(n)}`).join(", ")}. Ingrandisci`);
     el.innerHTML = `<svg width="${2 * r}" height="${2 * r}" viewBox="0 0 ${2 * r} ${2 * r}" aria-hidden="true"><circle cx="${r}" cy="${r}" r="${r}" class="bg"/>${arcs}
-      <text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" font-size="${Math.max(11, Math.round(r * 0.36))}">${NUM.format(c.total)}</text></svg>`;
+      <text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" font-size="${Math.max(11, Math.round(r * 0.36))}">${UI.num(c.total)}</text></svg>`;
     el.addEventListener("click", (e) => {
       e.stopPropagation();
       closePopup();
+      map.getCanvas().focus({ preventScroll: true }); // l'anello sparisce: da tastiera si continua dalla mappa
       map.easeTo({ center: c.at, zoom: map.getZoom() + 2 });
     });
     el.addEventListener("pointerenter", (e) => {
       if (e.pointerType !== "mouse" || !UI.HOVER.matches) return; // al tocco: solo ingrandimento
       closePopup();
       popup = new maplibregl.Popup({ closeButton: false, offset: r + 4, className: "pie-popup" }).setLngLat(c.at)
-        .setHTML(`<div class="pie-details"><b>${NUM.format(c.total)} ${c.total === 1 ? "segnale" : "segnali"}</b><table>${rows.map(([k, n]) =>
-          `<tr><td><span class="sw" style="background:${KIND[k].color}"></span>${KIND[k].name}</td><td class="n">${NUM.format(n)}</td></tr>`).join("")}</table>
+        .setHTML(`<div class="pie-details"><b>${UI.num(c.total)} ${c.total === 1 ? "segnale" : "segnali"}</b><table>${rows.map(([k, n]) =>
+          `<tr><td><span class="sw" style="background:${KIND[k].color}"></span>${KIND[k].name}</td><td class="n">${UI.num(n)}</td></tr>`).join("")}</table>
           <div class="hint">Clic per ingrandire</div></div>`).addTo(map);
       popup.cluster = c;
     });
@@ -421,34 +416,83 @@
 
   // ---------------------------------------------------------------- dettagli
   let names = {};
-  fetch("data/IT-names.json").then((r) => r.json()).then((n) => (names = n)).catch((err) => console.warn("Nomi dei segnali non disponibili", err));
+  fetch("data/IT-names.json").then((r) => r.json()).then((n) => { names = n; UI.refreshObjects(); }).catch((err) => console.warn("Nomi dei segnali non disponibili", err));
   const signName = (s) => {
     const n = names[s.code] || (s.code && names[baseCode(s.code)]) || (s.text && LABEL[plain(s.text)]);
-    return n ? n[0].toUpperCase() + n.slice(1) : s.code ? `Segnale ${s.code}` : "Segnale senza codice italiano";
+    return capitals(n || (s.code ? `Segnale ${s.code}` : "Segnale senza codice italiano"));
   };
+  // Maiuscole come nelle altre etichette del sito.
+  const capitals = (text) => text.replace(/(^|[\s("])\p{L}/gu, (c) => c.toUpperCase());
+  const poleName = (s) => (s.signs.length === 1 ? signName(s.signs[0]) : `${s.signs.length} Segnali Sullo Stesso Palo`);
+
+  // Quello che il mappatore ha scritto a parole: spesso è l'unica descrizione del segnale.
+  const NOTES = ["description", "comment", "inscription", "note"];
+  const notesOf = (tags) => [...new Set(NOTES.map((k) => tags[`${k}:it`] || tags[k]).filter(Boolean))];
+  // Righe dei segnali di un palo. Con un segnale solo il nome è già nel titolo.
+  function signList(signs) {
+    const one = signs.length === 1;
+    if (one && !signs[0].code && LABEL[plain(signs[0].text)]) return "";
+    return `<ul class="sign-list">${signs.map((x) => `<li><span class="figure"></span><span>${one ? "" : `<b>${esc(signName(x))}</b>`}
+        <span class="muted">${x.code ? `Figura ${esc(x.code)}` : esc(x.text)}${x.value ? ` · valore ${esc(x.value)}` : ""}</span></span></li>`).join("")}</ul>`;
+  }
 
   function openSign(id) {
     const s = near.get(id);
     if (!s) return;
     linked = null;
     const { osm_type: type, osm_id: num, tags, version } = s.p;
+    const toFix = tags.fixme || s.signs.some((x) => !x.code); // il pulsante è colorato solo se c'è da fare
     const dir = degrees(tags.direction);
-    const facing = Number.isFinite(dir) ? `Rivolto verso ${["nord", "nord-est", "est", "sud-est", "sud", "sud-ovest", "ovest", "nord-ovest"][((Math.round(dir / 45) % 8) + 8) % 8]} (${NUM.format(dir)}°)` : "Direzione non indicata";
+    const facing = Number.isFinite(dir) ? `Rivolto verso ${["nord", "nord-est", "est", "sud-est", "sud", "sud-ovest", "ovest", "nord-ovest"][((Math.round(dir / 45) % 8) + 8) % 8]} (${UI.num(dir)}°)` : "Direzione non indicata";
     UI.openDetails(s.at, null, id).setHTML(`<div class="popup">
-      <h3>${s.signs.length === 1 ? esc(signName(s.signs[0])) : `${s.signs.length} segnali sullo stesso palo`}</h3>
+      <h2>${esc(poleName(s))}</h2>
       <div class="badges">${s.kinds.map((k) => UI.badge(KIND[k].name, KIND[k].color)).join("")}</div>
-      <ul class="sign-list">${s.signs.map((x) => `<li><span class="figure"></span><span><b>${esc(signName(x))}</b>
-        <span class="muted">${x.code ? `Figura ${esc(x.code)}` : esc(x.text)}${x.value ? ` · valore ${esc(x.value)}` : ""}</span></span></li>`).join("")}</ul>
+      ${notesOf(tags).map((t) => `<p class="sign-note">“${esc(t)}”</p>`).join("")}
+      ${signList(s.signs)}
       <p class="muted">${facing}</p>
       <div class="links"><a href="https://www.openstreetmap.org/${type}/${num}" target="_blank" rel="noopener">OSM ${type}/${num}</a></div>
-      ${UI.editButtons(type, num, s.at, { comment: "Segnali stradali", hashtags: "#segnali" })}
+      ${UI.editButtons(type, num, s.at, { comment: "Segnali stradali", hashtags: "#segnali" }, { plain: !toFix })}
       ${UI.tagsTable(tags, true)}
-      <div class="muted small-note">Versione ${NUM.format(version)} su OSM</div></div>`);
+      <div class="muted small-note">Versione ${UI.num(version)} su OSM</div></div>`);
     document.querySelectorAll(".sign-list .figure").forEach(async (el, i) => {
       const [sign] = drawable([s.signs[i]]);
       el.append((sign && await drawSigns([sign], 64, 2)) || Object.assign(document.createElement("i"), { className: "no-figure" }));
     });
   }
+
+  // ---------------------------------------------------------------- elenco dei segnali nella vista
+  // La stessa cosa della mappa, per chi usa la tastiera o un lettore di schermo.
+  const LIST_MAX = 50;
+  const thumbs = new Map(); // figure di un palo -> immagine, "" se non si può disegnare
+  let thumbsPending = 0;
+  function thumb(signs) {
+    const key = iconKey(signs);
+    if (!thumbs.has(key)) {
+      thumbs.set(key, "");
+      thumbsPending++;
+      drawSigns(signs, 26, 2).then((c) => { if (c) thumbs.set(key, c.toDataURL()); }).finally(() => { if (!--thumbsPending) UI.refreshObjects(); });
+    }
+    return thumbs.get(key);
+  }
+  function listRow(s) {
+    const first = drawable(s.signs)[0], src = first && thumb([first]);
+    const values = s.signs.map((x) => x.value).filter(Boolean);
+    const names = s.signs.length > 1 ? s.signs.map(signName) : [];
+    return { id: s.id, at: s.at, title: poleName(s), color: src ? undefined : KIND[s.kinds[0]].color,
+      before: src ? `<img class="row-sign" src="${src}" alt="">` : undefined,
+      sub: [...names, ...values, ...notesOf(s.p.tags).slice(0, 1), ...s.kinds.map((k) => KIND[k].name)].join(" · ") };
+  }
+  UI.setObjects({
+    title: "Segnali nella vista",
+    rows() {
+      if (map.getZoom() < DATA_ZOOM) return "Avvicinati per vedere i singoli segnali";
+      const b = map.getBounds(), c = map.getCenter();
+      const all = [...near.values()].filter((s) => b.contains(s.at) && s.kinds.some((k) => enabled.has(k)))
+        .map((s) => [c.distanceTo(new maplibregl.LngLat(...s.at)), s]).sort((x, y) => x[0] - y[0]);
+      return { rows: all.slice(0, LIST_MAX).map(([, s]) => listRow(s)), total: all.length };
+    },
+    open: (row) => openSign(row.id),
+  });
 
   // ---------------------------------------------------------------- stato dei dati
   async function loadStatus() {
@@ -465,5 +509,6 @@
   }
   filtersChanged();
   loadStatus();
+  update();
   setInterval(loadStatus, 5 * 60 * 1000);
 })();
